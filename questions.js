@@ -1531,9 +1531,10 @@ window.QUESTIONS = [
 }
 ],
 "ans": [
+"C",
 "D"
 ],
-"note": "",
+"note": "Giáo trình nêu hạn chế của Đại hội III: nhận thức về con đường đi lên CNXH còn giản đơn, chưa có dự kiến về chặng đường đầu tiên của thời kỳ quá độ — cả C và D đều đúng.",
 "imgs": []
 },
 {
@@ -5645,7 +5646,7 @@ window.QUESTIONS = [
 "ans": [
 "B"
 ],
-"note": "",
+"note": "Theo giáo trình 2021: Chánh cương vắn tắt, Sách lược vắn tắt và Chương trình tóm tắt hợp thành Cương lĩnh chính trị đầu tiên (3 văn kiện). Hội nghị thành lập Đảng thông qua tổng cộng 4 văn kiện (thêm Điều lệ vắn tắt) — xem câu 110.",
 "imgs": []
 },
 {
