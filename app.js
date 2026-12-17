@@ -15,7 +15,9 @@ const fmtIvl = d => d < 1 ? 'hôm nay' : d === 1 ? '1 ngày' : d < 30 ? d + ' ng
 function normalize(s) {
   s = s && typeof s === 'object' ? s : {};
   s.cards = s.cards || {};
-  s.settings = Object.assign({ newPerDay: 20, chapters: [1, 2], shuffle: false }, s.settings);
+  s.settings = Object.assign({ newPerDay: 200, chapters: [1, 2], shuffle: false }, s.settings);
+  // v2: học rush toàn bộ câu mới trong một ngày (trước đây mặc định 20/ngày)
+  if (!s.settings.v) { s.settings.newPerDay = 200; s.settings.v = 2; }
   s.log = s.log || {};
   s.daily = s.daily || {};
   return s;
