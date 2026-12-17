@@ -99,7 +99,8 @@ function startRound() {
   // Ưu tiên câu đang học (đã sai), sau đó câu đến hạn, rồi câu mới
   const ids = [...learning, ...due, ...news].slice(0, size);
   if (!ids.length) { d.round = null; return; }
-  let order = shuffle(ids);
+  // Giữ đúng thứ tự câu hỏi; chỉ xáo khi bật tuỳ chọn "Xáo trộn"
+  let order = S.settings.shuffle ? shuffle(ids) : ids.slice();
   const prev = d.round && d.round.ids[d.round.ids.length - 1];
   if (order.length > 1 && order[0] === prev) order.push(order.shift()); // tránh hỏi lại liền ngay câu vừa xong
   d.roundNo += 1;
