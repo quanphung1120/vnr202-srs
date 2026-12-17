@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VNR202 · Ôn tập SRS</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">VNR202 <span>Ôn tập lặp lại ngắt quãng</span></div>
+  <nav>
+    <button data-tab="study" class="active">Học</button>
+    <button data-tab="list">Tiến độ</button>
+    <button data-tab="settings">Cài đặt</button>
+  </nav>
+</header>
+
+<main>
+  <section id="tab-study">
+    <div class="chips" id="chips"></div>
+    <div id="card"></div>
+  </section>
+
+  <section id="tab-list" hidden>
+    <div class="overview" id="overview"></div>
+    <div class="filters">
+      <select id="f-chap"><option value="">Cả 2 chương</option><option value="1">Chương 1</option><option value="2">Chương 2</option></select>
+      <select id="f-state">
+        <option value="">Mọi trạng thái</option><option value="new">Chưa học</option><option value="learn">Đang học</option>
+        <option value="due">Đến hạn</option><option value="young">Đang nhớ</option><option value="mature">Đã thuộc</option>
+      </select>
+      <input id="f-q" type="search" placeholder="Tìm câu hỏi…">
+    </div>
+    <div id="qlist"></div>
+  </section>
+
+  <section id="tab-settings" hidden>
+    <div class="panel">
+      <h2>Phiên học</h2>
+      <label class="row">Số câu mới mỗi ngày <input id="s-new" type="number" min="0" max="200"></label>
+      <label class="row"><span>Học chương 1</span><input id="s-c1" type="checkbox"></label>
+      <label class="row"><span>Học chương 2</span><input id="s-c2" type="checkbox"></label>
+      <label class="row"><span>Xáo trộn thứ tự câu mới</span><input id="s-shuffle" type="checkbox"></label>
+    </div>
+    <div class="panel">
+      <h2>Dữ liệu</h2>
+      <p class="muted">Tiến trình được lưu trong localStorage của trình duyệt này. Xuất file để sao lưu hoặc chuyển sang máy khác.</p>
+      <div class="btns">
+        <button id="b-export">Xuất tiến trình</button>
+        <label class="btn">Nhập tiến trình<input id="b-import" type="file" accept="application/json" hidden></label>
+        <button id="b-reset" class="danger">Xoá toàn bộ tiến trình</button>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Cách hoạt động</h2>
+      <p class="muted">Thuật toán SM-2: sau mỗi câu bạn tự chấm mức độ nhớ (0–5). Trả lời đúng thì khoảng ôn tăng dần 1 ngày → 6 ngày → khoảng trước × hệ số dễ (EF). Trả lời sai thì quay lại từ đầu. Câu chấm dưới 4 sẽ được hỏi lại ngay trong ngày cho đến khi bạn nhớ.</p>
+      <p class="muted">Phím tắt: <kbd>A</kbd>–<kbd>E</kbd> chọn đáp án, <kbd>Enter</kbd> kiểm tra, sau đó <kbd>1</kbd>–<kbd>4</kbd> để chấm, <kbd>Enter</kbd> chọn mức gợi ý.</p>
+    </div>
+  </section>
+</main>
+
+<script src="questions.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
