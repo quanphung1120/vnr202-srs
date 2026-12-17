@@ -379,5 +379,7 @@ let lastDay = today();
 setInterval(() => { if (today() !== lastDay) { lastDay = today(); if (!cur || !cur.revealed) { cur = null; if (!$('#tab-study').hidden) renderStudy(); } } }, 60000);
 window.addEventListener('storage', e => { if (e.key === KEY) { S = load(); if (!cur || !cur.revealed) { cur = null; if (!$('#tab-study').hidden) renderStudy(); } } });
 
+// Vòng chưa trả lời câu nào thì tạo lại khi mở trang (theo cài đặt hiện tại)
+{ const d = daily(); if (d.round && d.round.i === 0 && !d.round.finished) { d.round = null; d.roundNo = Math.max(0, d.roundNo - 1); save(); } }
 renderStudy();
 })();
