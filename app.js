@@ -72,6 +72,15 @@ function seededShuffle(arr, seed) {
   for (let i = a.length - 1; i > 0; i--) { x = (x * 1103515245 + 12345) & 0x7fffffff; const j = x % (i + 1); [a[i], a[j]] = [a[j], a[i]]; }
   return a;
 }
+// Đề bài: bỏ câu "Chọn ... đáp án đúng" có sẵn, thêm câu ghi rõ số đáp án cần chọn
+function stemOf(q, plain) {
+  let t = plain ? q.q.replace(/<\/?mark>/g, '') : q.q;
+  if (q.ans.length > 1) {
+    t = t.replace(/\s*Chọn (\d+|các) đáp án đúng\.?\s*/i, ' ').trim();
+    t += plain ? ` (Chọn ${q.ans.length} đáp án)` : ` <span class="pick">(Chọn ${q.ans.length} đáp án)</span>`;
+  }
+  return t;
+}
 const inCh = q => S.settings.chapters.includes(q.chapter);
 function queues() {
   const d = daily(), t = today();
@@ -140,7 +149,7 @@ function renderStudy() {
   let html = `<div class="card"><div class="meta">${kindTag}<span class="tag">Chương ${q.chapter} · Câu ${q.num}</span>` +
     (multi ? `<span class="tag multi">Chọn ${q.ans.length} đáp án</span>` : '') +
     (c ? `<span class="tag">EF ${c.ef.toFixed(2)}</span>` : '') + `</div>` +
-    `<p class="stem">${q.q}</p><div class="opts">`;
+    `<p class="stem">${stemOf(q)}</p><div class="opts${multi ? ' multi' : ''}">`;
   for (const o of q.opts) {
     let cls = cur.sel.has(o.k) ? 'sel' : '';
     if (cur.revealed) {
@@ -196,7 +205,7 @@ function renderSummary(el) {
     <p class="score"><b>${ok}/${r.res.length}</b> câu đúng</p>
     ${wrong.length ? `<div class="miss"><div class="grade-label">Các câu sai — sẽ hỏi lại ở vòng sau:</div>${[...new Set(wrong.map(x => x.id))].map(id => {
       const q = byId[id];
-      return `<div class="missrow"><div class="mq">${q.q.replace(/<\/?mark>/g, '')}</div><div class="a">${q.opts.filter(o => q.ans.includes(o.k)).map(o => `${o.k}. ${esc(o.t)}`).join('<br>')}</div></div>`;
+      return `<div class="missrow"><div class="mq">${stemOf(q, true)}</div><div class="a">${q.opts.filter(o => q.ans.includes(o.k)).map(o => `${o.k}. ${esc(o.t)}`).join('<br>')}</div></div>`;
     }).join('')}</div>` : '<p class="muted">Không sai câu nào 👏</p>'}
     <div class="actions">${more ? `<button class="primary" id="next-round">Tiếp tục vòng ${r.no + 1}</button>` : `<button class="primary" id="next-round">Hoàn thành</button>`}</div></div>`;
 }
@@ -308,7 +317,7 @@ function renderRows() {
   $('#qlist').innerHTML = rows.map(q => {
     const s = stateOf(q.id), c = S.cards[q.id];
     const ans = q.opts.filter(o => q.ans.includes(o.k)).map(o => `${o.k}. ${esc(o.t)}`).join('<br>');
-    return `<details class="qrow"><summary><span class="num">C${q.chapter} · ${q.num}</span><span class="txt">${q.q.replace(/<\/?mark>/g, '')}</span>
+    return `<details class="qrow"><summary><span class="num">C${q.chapter} · ${q.num}</span><span class="txt">${stemOf(q, true)}</span>
       <span class="st" style="background:${STATE_COLOR[s]}">${STATE_LABEL[s]}</span></summary>
       <div class="body"><div class="a">${ans}</div>
       ${c ? `<div class="m">EF ${c.ef.toFixed(2)} · khoảng ${fmtIvl(c.interval)} · lặp ${c.reps} · quên ${c.lapses} lần · ôn tiếp ${dayStr(c.due)}</div>` : ''}</div></details>`;

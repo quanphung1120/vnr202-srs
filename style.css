@@ -121,3 +121,5 @@ kbd{font:inherit;font-size:.85em;border:1px solid var(--line);border-bottom-widt
 .missrow .mq{font-weight:600;font-size:.95em}
 .missrow .a{color:var(--ok);font-size:.92em;margin-top:4px}
 @media (prefers-color-scheme:dark){.c-mature{background:#5fb896}.c-young{background:#3f7c68}}
+.stem .pick{color:var(--warn);white-space:nowrap}
+.opts.multi .opt .k{border-radius:4px}
