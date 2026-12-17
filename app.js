@@ -15,7 +15,7 @@ const fmtIvl = d => d < 1 ? 'hôm nay' : d === 1 ? '1 ngày' : d < 30 ? d + ' ng
 function normalize(s) {
   s = s && typeof s === 'object' ? s : {};
   s.cards = s.cards || {};
-  s.settings = Object.assign({ newPerDay: 200, chapters: [1, 2], shuffle: false }, s.settings);
+  s.settings = Object.assign({ newPerDay: 200, chapters: [1, 2], shuffle: false, roundSize: 7 }, s.settings);
   // v2: học rush toàn bộ câu mới trong một ngày (trước đây mặc định 20/ngày)
   if (!s.settings.v) { s.settings.newPerDay = 200; s.settings.v = 2; }
   s.log = s.log || {};
@@ -25,9 +25,11 @@ function normalize(s) {
 function load() { try { return normalize(JSON.parse(localStorage.getItem(KEY))); } catch { return normalize({}); } }
 let S = load();
 const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+/* daily.pool: { id: số lần cần trả lời đúng nữa } cho các câu đã gặp hôm nay.
+   0 = đã thuộc hôm nay; >0 = còn phải hỏi lại trong ngày. */
 function daily() {
   const t = today();
-  if (S.daily.day !== t) S.daily = { day: t, newDone: 0, extraNew: 0, count: 0, relearn: [] };
+  if (S.daily.day !== t || !S.daily.pool) S.daily = { day: t, newDone: 0, extraNew: 0, pool: {}, order: [], round: null, roundNo: 0 };
   return S.daily;
 }
 
@@ -59,61 +61,85 @@ function stateOf(id) {
 const STATE_LABEL = { new: 'Chưa học', learn: 'Đang học', due: 'Đến hạn', young: 'Đang nhớ', mature: 'Đã thuộc' };
 const STATE_COLOR = { new: '#9b988f', learn: '#d98a4a', due: '#b23a32', young: '#5fa58c', mature: '#2f5d50' };
 
-/* ---------- Hàng đợi ---------- */
+/* ---------- Hàng đợi kiểu Quizlet: học theo vòng ---------- */
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
 function seededShuffle(arr, seed) {
   const a = arr.slice(); let x = seed || 1;
   for (let i = a.length - 1; i > 0; i--) { x = (x * 1103515245 + 12345) & 0x7fffffff; const j = x % (i + 1); [a[i], a[j]] = [a[j], a[i]]; }
   return a;
 }
+const inCh = q => S.settings.chapters.includes(q.chapter);
 function queues() {
   const d = daily(), t = today();
-  const inCh = q => S.settings.chapters.includes(q.chapter);
-  const relearnIds = new Set(d.relearn.map(r => r.id));
-  const due = Q.filter(q => inCh(q) && S.cards[q.id] && S.cards[q.id].due <= t && !relearnIds.has(q.id))
-               .sort((a, b) => S.cards[a.id].due - S.cards[b.id].due);
+  const learning = d.order.filter(id => d.pool[id] > 0 && inCh(byId[id]));
+  const due = Q.filter(q => inCh(q) && S.cards[q.id] && S.cards[q.id].due <= t && !(q.id in d.pool))
+               .sort((a, b) => S.cards[a.id].due - S.cards[b.id].due).map(q => q.id);
   let news = Q.filter(q => inCh(q) && !S.cards[q.id]);
   if (S.settings.shuffle) news = seededShuffle(news, t);
   const room = Math.max(0, S.settings.newPerDay + d.extraNew - d.newDone);
-  const relearn = d.relearn.filter(r => byId[r.id] && inCh(byId[r.id]));
-  return { due, news: news.slice(0, room), newsLeftTotal: news.length, relearn };
+  const mastered = d.order.filter(id => d.pool[id] === 0 && inCh(byId[id]));
+  return { learning, due, news: news.slice(0, room).map(q => q.id), newsLeftTotal: news.length, mastered };
 }
-function pickNext() {
-  const d = daily(); const { due, news, relearn } = queues();
-  const ready = relearn.filter(r => r.after <= d.count).sort((a, b) => a.after - b.after);
-  if (ready.length) return { q: byId[ready[0].id], kind: 'relearn' };
-  if (due.length) return { q: due[0], kind: 'review' };
-  if (news.length) return { q: news[0], kind: 'new' };
-  if (relearn.length) return { q: byId[relearn.slice().sort((a, b) => a.after - b.after)[0].id], kind: 'relearn' };
-  return null;
+function startRound() {
+  const d = daily(), { learning, due, news } = queues();
+  const size = S.settings.roundSize;
+  // Ưu tiên câu đang học (đã sai), sau đó câu đến hạn, rồi câu mới
+  const ids = [...learning, ...due, ...news].slice(0, size);
+  if (!ids.length) { d.round = null; return; }
+  let order = shuffle(ids);
+  const prev = d.round && d.round.ids[d.round.ids.length - 1];
+  if (order.length > 1 && order[0] === prev) order.push(order.shift()); // tránh hỏi lại liền ngay câu vừa xong
+  d.roundNo += 1;
+  d.round = { no: d.roundNo, ids: order, i: 0, res: [], finished: false };
+  save();
 }
 
 /* ---------- Màn hình học ---------- */
 let cur = null; // { q, kind, sel:Set, revealed, correct }
 
-function renderChips() {
-  const { due, news, relearn } = queues();
+function renderProgress() {
+  const { learning, due, news, mastered } = queues();
+  const notYet = due.length + news.length;
+  const total = notYet + learning.length + mastered.length || 1;
+  const pct = n => (n / total * 100) + '%';
   $('#chips').innerHTML =
-    `<span class="chip new">Mới <b>${news.length}</b></span>` +
-    `<span class="chip relearn">Học lại <b>${relearn.length}</b></span>` +
-    `<span class="chip due">Đến hạn <b>${due.length}</b></span>` +
-    `<span class="chip">Hôm nay đã làm <b>${S.log[today()] || 0}</b></span>`;
+    `<div class="prog"><div class="track">
+       <div class="c-mature" style="width:${pct(mastered.length)}"></div>
+       <div class="c-learn" style="width:${pct(learning.length)}"></div>
+     </div>
+     <div class="legend">
+       <span><i class="c-new"></i>Chưa học <b>${notYet}</b></span>
+       <span><i class="c-learn"></i>Đang học <b>${learning.length}</b></span>
+       <span><i class="c-mature"></i>Đã thuộc <b>${mastered.length}</b></span>
+       ${daily().round && !daily().round.finished ? `<span class="rnd">Vòng ${daily().round.no} · câu ${Math.min(daily().round.i + 1, daily().round.ids.length)}/${daily().round.ids.length}</span>` : ''}
+     </div></div>`;
 }
 
 function renderStudy() {
-  renderChips();
-  if (!cur) {
-    const n = pickNext();
-    cur = n ? { ...n, sel: new Set(), revealed: false } : null;
-  }
+  const d = daily();
+  if (!d.round || (d.round.finished && d.round.ack)) startRound();
+  renderProgress();
   const el = $('#card');
-  if (!cur) return renderDone(el);
+  if (!d.round) { cur = null; return renderDone(el); }
+  if (d.round.finished) { cur = null; return renderSummary(el); }
+  const id = d.round.ids[d.round.i];
+  if (!cur || cur.q.id !== id) {
+    const kind = !S.cards[id] ? 'new' : (id in d.pool) ? 'relearn' : 'review';
+    cur = { q: byId[id], kind, sel: new Set(), revealed: false };
+  }
   const { q, kind } = cur;
   const multi = q.ans.length > 1;
-  const kindTag = { new: '<span class="tag new">Câu mới</span>', review: '<span class="tag review">Ôn tập</span>', relearn: '<span class="tag relearn">Học lại</span>' }[kind];
+  const need = d.pool[q.id];
+  const kindTag = { new: '<span class="tag new">Câu mới</span>', review: '<span class="tag review">Ôn tập</span>',
+    relearn: `<span class="tag relearn">Hỏi lại · cần đúng ${need} lần nữa</span>` }[kind];
   const c = S.cards[q.id];
   let html = `<div class="card"><div class="meta">${kindTag}<span class="tag">Chương ${q.chapter} · Câu ${q.num}</span>` +
     (multi ? `<span class="tag multi">Chọn ${q.ans.length} đáp án</span>` : '') +
-    (c ? `<span class="tag">EF ${c.ef.toFixed(2)} · lần ${c.seen}</span>` : '') + `</div>` +
+    (c ? `<span class="tag">EF ${c.ef.toFixed(2)}</span>` : '') + `</div>` +
     `<p class="stem">${q.q}</p><div class="opts">`;
   for (const o of q.opts) {
     let cls = cur.sel.has(o.k) ? 'sel' : '';
@@ -127,44 +153,60 @@ function renderStudy() {
   if (!cur.revealed) {
     html += `<div class="actions"><button class="primary" id="check" ${cur.sel.size ? '' : 'disabled'}>Kiểm tra</button></div>`;
   } else {
-    html += `<div class="verdict ${cur.correct ? 'ok' : 'bad'}">${cur.correct ? '✓ Chính xác' : '✗ Chưa đúng — đáp án: ' + q.ans.join(', ')}</div>`;
+    html += `<div class="verdict ${cur.correct ? 'ok' : 'bad'}">${cur.correct ? '✓ Chính xác' : '✗ Chưa đúng — đáp án: ' + q.ans.join(', ') + '. Câu này sẽ được hỏi lại ở vòng sau.'}</div>`;
     if (q.note) html += `<div class="note">${esc(q.note)}</div>`;
     if (q.imgs.length) html += `<div class="imgs">${q.imgs.map(s => `<img src="${s}" alt="Ghi nhớ câu ${q.num}" loading="lazy">`).join('')}</div>`;
-    html += `<div class="grade-label">Bạn nhớ câu này ở mức nào?</div><div class="grades">`;
-    gradeOptions().forEach((g, i) => {
-      html += `<button class="grade ${g.rec ? 'rec' : ''}" data-q="${g.q}"><b>${i + 1}. ${g.label}</b><small>${g.hint}</small></button>`;
-    });
-    html += `</div>`;
+    const opts = gradeOptions();
+    if (opts.length === 1) {
+      html += `<div class="actions"><button class="primary grade-go" data-q="${opts[0].q}">Tiếp tục</button></div>`;
+    } else {
+      html += `<div class="grade-label">Bạn nhớ câu này ở mức nào?</div><div class="grades">`;
+      opts.forEach((g, i) => {
+        html += `<button class="grade ${g.rec ? 'rec' : ''}" data-q="${g.q}"><b>${i + 1}. ${g.label}</b><small>${g.hint}</small></button>`;
+      });
+      html += `</div>`;
+    }
   }
   el.innerHTML = html + `</div>`;
 }
 
 function gradeOptions() {
   const id = cur.q.id, c = S.cards[id];
-  const reviewedToday = c && c.lastDay === today();
-  const preview = q => {
-    if (reviewedToday) return q >= 4 ? 'xong hôm nay' : 'hỏi lại';
-    const n = sm2(c, q);
-    return q < 4 ? `hỏi lại · rồi ${fmtIvl(n.interval)}` : fmtIvl(n.interval);
-  };
+  // Đã chấm SM-2 hôm nay → lần hỏi lại chỉ cần "Tiếp tục"
+  if (c && c.lastDay === today()) return [{ q: cur.correct ? 4 : 0, label: 'Tiếp tục', rec: true }];
+  const preview = q => fmtIvl(sm2(c, q).interval) + (q < 4 ? ' · hỏi lại hôm nay' : '');
   if (!cur.correct) return [
     { q: 0, label: 'Không biết', hint: preview(0), rec: true },
     { q: 2, label: 'Suýt đúng', hint: preview(2) },
   ];
   return [
-    { q: 2, label: 'Đoán mò', hint: preview(2) },
-    { q: 3, label: 'Khó', hint: preview(3) },
+    { q: 3, label: 'Đoán mò / Khó', hint: preview(3) },
     { q: 4, label: 'Tốt', hint: preview(4), rec: true },
     { q: 5, label: 'Dễ', hint: preview(5) },
   ];
 }
 
+function renderSummary(el) {
+  const r = daily().round;
+  const ok = r.res.filter(x => x.ok).length;
+  const wrong = r.res.filter(x => !x.ok);
+  const { learning, due, news } = queues();
+  const more = learning.length + due.length + news.length;
+  el.innerHTML = `<div class="card summary"><h2>Xong vòng ${r.no}</h2>
+    <p class="score"><b>${ok}/${r.res.length}</b> câu đúng</p>
+    ${wrong.length ? `<div class="miss"><div class="grade-label">Các câu sai — sẽ hỏi lại ở vòng sau:</div>${[...new Set(wrong.map(x => x.id))].map(id => {
+      const q = byId[id];
+      return `<div class="missrow"><div class="mq">${q.q.replace(/<\/?mark>/g, '')}</div><div class="a">${q.opts.filter(o => q.ans.includes(o.k)).map(o => `${o.k}. ${esc(o.t)}`).join('<br>')}</div></div>`;
+    }).join('')}</div>` : '<p class="muted">Không sai câu nào 👏</p>'}
+    <div class="actions">${more ? `<button class="primary" id="next-round">Tiếp tục vòng ${r.no + 1}</button>` : `<button class="primary" id="next-round">Hoàn thành</button>`}</div></div>`;
+}
+
 function renderDone(el) {
   const t = today(), { newsLeftTotal } = queues();
-  const tomorrow = Q.filter(q => S.settings.chapters.includes(q.chapter) && S.cards[q.id] && S.cards[q.id].due === t + 1).length;
+  const tomorrow = Q.filter(q => inCh(q) && S.cards[q.id] && S.cards[q.id].due === t + 1).length;
   const noCh = !S.settings.chapters.length;
   el.innerHTML = `<div class="card done"><h2>${noCh ? 'Chưa chọn chương nào' : 'Xong phần hôm nay 🎉'}</h2>
-    <p>${noCh ? 'Vào Cài đặt để chọn chương muốn học.' : `Đã làm ${S.log[t] || 0} lượt hôm nay. Ngày mai có ${tomorrow} câu đến hạn.`}</p>
+    <p>${noCh ? 'Vào Cài đặt để chọn chương muốn học.' : `Đã làm ${S.log[t] || 0} lượt hôm nay. Ngày mai có ${tomorrow} câu đến hạn ôn.`}</p>
     ${newsLeftTotal && !noCh ? `<p>Còn ${newsLeftTotal} câu chưa học.</p><button class="primary" id="more">Học thêm 10 câu mới</button>` : ''}</div>`;
 }
 
@@ -186,13 +228,18 @@ function grade(q) {
     n.lastDay = t; n.lastQ = q;
     S.cards[id] = n;
     if (!old) d.newDone++;
-    S.log[t] = (S.log[t] || 0) + 1;
+    // Số lần cần đúng thêm trong ngày (giống Quizlet: sai thì phải đúng 2 lần mới thuộc)
+    d.pool[id] = !cur.correct ? 2 : q >= 4 ? 0 : 1;
+    if (!d.order.includes(id)) d.order.push(id);
   } else {
-    S.log[t] = (S.log[t] || 0) + 1;
+    if (!(id in d.pool)) d.order.push(id);
+    d.pool[id] = cur.correct ? Math.max(0, (d.pool[id] || 1) - 1) : 2;
   }
-  d.count++;
-  d.relearn = d.relearn.filter(r => r.id !== id);
-  if (q < 4) d.relearn.push({ id, after: d.count + 3 }); // SM-2: lặp lại trong ngày các câu < 4
+  S.log[t] = (S.log[t] || 0) + 1;
+  const r = d.round;
+  r.res.push({ id, ok: cur.correct });
+  r.i += 1;
+  if (r.i >= r.ids.length) r.finished = true;
   save();
   cur = null;
   renderStudy();
@@ -200,13 +247,15 @@ function grade(q) {
 }
 
 $('#card').addEventListener('click', e => {
-  const opt = e.target.closest('.opt'), g = e.target.closest('.grade'), img = e.target.closest('.imgs img');
-  if (opt && !cur.revealed) toggle(opt.dataset.k);
+  const opt = e.target.closest('.opt'), g = e.target.closest('.grade, .grade-go'), img = e.target.closest('.imgs img');
+  if (opt && cur && !cur.revealed) toggle(opt.dataset.k);
   else if (e.target.id === 'check') check();
   else if (g) grade(+g.dataset.q);
-  else if (e.target.id === 'more') { daily().extraNew += 10; save(); cur = null; renderStudy(); }
+  else if (e.target.id === 'next-round') nextRound();
+  else if (e.target.id === 'more') { daily().extraNew += 10; save(); renderStudy(); }
   else if (img) { const lb = document.createElement('div'); lb.className = 'lightbox'; lb.innerHTML = `<img src="${img.src}">`; lb.onclick = () => lb.remove(); document.body.append(lb); }
 });
+function nextRound() { const d = daily(); if (d.round) d.round.ack = true; save(); renderStudy(); window.scrollTo({ top: 0 }); }
 function toggle(k) {
   if (!cur.q.opts.some(o => o.k === k)) return;
   if (cur.q.ans.length > 1) cur.sel.has(k) ? cur.sel.delete(k) : cur.sel.add(k);
@@ -214,9 +263,12 @@ function toggle(k) {
   renderStudy();
 }
 document.addEventListener('keydown', e => {
-  if ($('#tab-study').hidden || !cur || e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  if ($('#tab-study').hidden || e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
   const lb = $('.lightbox'); if (lb) { if (e.key === 'Escape') lb.remove(); return; }
   const k = e.key.toUpperCase();
+  const r = daily().round;
+  if (r && r.finished) { if (k === 'ENTER' || k === ' ') { e.preventDefault(); nextRound(); } return; }
+  if (!cur) return;
   if (!cur.revealed) {
     if (/^[A-E]$/.test(k)) toggle(k);
     else if (/^[1-5]$/.test(k)) toggle('ABCDE'[+k - 1]);
@@ -271,14 +323,17 @@ function renderSettings() {
   $('#s-c1').checked = S.settings.chapters.includes(1);
   $('#s-c2').checked = S.settings.chapters.includes(2);
   $('#s-shuffle').checked = S.settings.shuffle;
+  $('#s-round').value = S.settings.roundSize;
 }
 function updateSettings() {
   S.settings.newPerDay = Math.max(0, Math.min(200, parseInt($('#s-new').value, 10) || 0));
   S.settings.chapters = [1, 2].filter(n => $('#s-c' + n).checked);
   S.settings.shuffle = $('#s-shuffle').checked;
+  S.settings.roundSize = Math.max(3, Math.min(30, parseInt($('#s-round').value, 10) || 7));
+  const d = daily(); if (d.round && d.round.i === 0) d.round = null; // vòng chưa bắt đầu thì tạo lại theo cài đặt mới
   save(); cur = null;
 }
-['#s-new', '#s-c1', '#s-c2', '#s-shuffle'].forEach(s => $(s).addEventListener('change', updateSettings));
+['#s-new', '#s-round', '#s-c1', '#s-c2', '#s-shuffle'].forEach(s => $(s).addEventListener('change', updateSettings));
 $('#b-export').onclick = () => {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' }));
@@ -303,7 +358,7 @@ $('#b-reset').onclick = () => {
 function show(tab) {
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
   ['study', 'list', 'settings'].forEach(t => $('#tab-' + t).hidden = t !== tab);
-  if (tab === 'study') { if (cur && !cur.revealed && cur.kind === 'new' && S.cards[cur.q.id]) cur = null; renderStudy(); }
+  if (tab === 'study') renderStudy();
   if (tab === 'list') renderList();
   if (tab === 'settings') renderSettings();
 }
@@ -312,7 +367,7 @@ document.querySelector('nav').addEventListener('click', e => { const b = e.targe
 // Qua ngày mới khi tab vẫn mở
 let lastDay = today();
 setInterval(() => { if (today() !== lastDay) { lastDay = today(); if (!cur || !cur.revealed) { cur = null; if (!$('#tab-study').hidden) renderStudy(); } } }, 60000);
-window.addEventListener('storage', e => { if (e.key === KEY) { S = load(); if (!cur || !cur.revealed) cur = null; } });
+window.addEventListener('storage', e => { if (e.key === KEY) { S = load(); if (!cur || !cur.revealed) { cur = null; if (!$('#tab-study').hidden) renderStudy(); } } });
 
 renderStudy();
 })();

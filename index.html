@@ -39,6 +39,7 @@
     <div class="panel">
       <h2>Phiên học</h2>
       <label class="row">Số câu mới mỗi ngày (200 = học hết cả bộ) <input id="s-new" type="number" min="0" max="200"></label>
+      <label class="row">Số câu mỗi vòng <input id="s-round" type="number" min="3" max="30"></label>
       <label class="row"><span>Học chương 1</span><input id="s-c1" type="checkbox"></label>
       <label class="row"><span>Học chương 2</span><input id="s-c2" type="checkbox"></label>
       <label class="row"><span>Xáo trộn thứ tự câu mới</span><input id="s-shuffle" type="checkbox"></label>
@@ -54,8 +55,8 @@
     </div>
     <div class="panel">
       <h2>Cách hoạt động</h2>
-      <p class="muted">Thuật toán SM-2: sau mỗi câu bạn tự chấm mức độ nhớ (0–5). Trả lời đúng thì khoảng ôn tăng dần 1 ngày → 6 ngày → khoảng trước × hệ số dễ (EF). Trả lời sai thì quay lại từ đầu. Câu chấm dưới 4 sẽ được hỏi lại ngay trong ngày cho đến khi bạn nhớ.</p>
-      <p class="muted">Phím tắt: <kbd>A</kbd>–<kbd>E</kbd> chọn đáp án, <kbd>Enter</kbd> kiểm tra, sau đó <kbd>1</kbd>–<kbd>4</kbd> để chấm, <kbd>Enter</kbd> chọn mức gợi ý.</p>
+      <p class="muted">Thuật toán SM-2: sau mỗi câu bạn tự chấm mức độ nhớ (0–5). Trả lời đúng thì khoảng ôn tăng dần 1 ngày → 6 ngày → khoảng trước × hệ số dễ (EF). Trả lời sai thì quay lại từ đầu. Học theo vòng giống Quizlet: mỗi vòng vài câu, cuối vòng có tổng kết. Câu sai được hỏi lại ở các vòng sau trong cùng ngày và phải trả lời đúng 2 lần mới tính là "Đã thuộc"; câu chấm "Khó" cần đúng thêm 1 lần.</p>
+      <p class="muted">Phím tắt: <kbd>A</kbd>–<kbd>E</kbd> chọn đáp án, <kbd>Enter</kbd> kiểm tra, sau đó <kbd>1</kbd>–<kbd>4</kbd> để chấm, <kbd>Enter</kbd> chọn mức gợi ý hoặc sang vòng tiếp theo.</p>
     </div>
   </section>
 </main>

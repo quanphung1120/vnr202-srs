@@ -107,3 +107,16 @@ kbd{font:inherit;font-size:.85em;border:1px solid var(--line);border-bottom-widt
 .lightbox{position:fixed;inset:0;background:rgba(0,0,0,.8);display:grid;place-items:center;z-index:20;cursor:zoom-out;padding:20px}
 .lightbox img{max-width:100%;max-height:100%;background:#fff;border-radius:8px}
 @media (max-width:520px){.card{padding:16px}.qrow .body{padding-left:14px}.brand span{display:none}}
+
+/* Tiến độ kiểu Quizlet */
+.chips{display:block}
+.prog .track{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--line);margin-bottom:8px}
+.prog .track div{transition:width .3s}
+.prog .legend b{color:var(--ink);font-variant-numeric:tabular-nums}
+.prog .rnd{margin-left:auto;color:var(--accent);font-weight:600}
+.summary h2{margin:0 0 4px}
+.summary .score{font-size:1.1em;margin:0 0 12px}
+.summary .score b{font-size:1.5em;color:var(--accent)}
+.missrow{border-top:1px solid var(--line);padding:10px 0}
+.missrow .mq{font-weight:600;font-size:.95em}
+.missrow .a{color:var(--ok);font-size:.92em;margin-top:4px}
